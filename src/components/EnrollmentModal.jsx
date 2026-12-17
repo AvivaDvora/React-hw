@@ -65,15 +65,9 @@ export default function EnrollmentModal({
           required
         >
           <option value="">בחרי קורס</option>
-          {courses.map((course) => {
-            // קורס סגור מסומן, כדי שלא נבחר אותו בלי לשים לב
-            const closed = course.isOpen === false;
-            return (
-              <option key={course.id} value={course.id} disabled={closed}>
-                {closed ? `${course.name} (ההרשמה סגורה)` : course.name}
-              </option>
-            );
-          })}
+          {courses.map((course) => (
+            <option key={course.id} value={course.id}>{course.name}</option>
+          ))}
         </select>
 
         <button className="btn btn-success" type="submit">

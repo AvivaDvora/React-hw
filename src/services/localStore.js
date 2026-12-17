@@ -35,9 +35,16 @@ export async function fetchCourses() {
   return delay(clone(courses));
 }
 
+export async function fetchCourse(courseId) {
+  // השוואת מחרוזת למספר: id מגיע מהכתובת כמחרוזת
+  const course = courses.find((item) => String(item.id) === String(courseId));
+  if (!course) throw new Error('הקורס לא נמצא');
+  return delay(clone(course));
+}
+
 export async function createCourse(newCourseData) {
   // קורס חדש נפתח להרשמה כברירת מחדל, אלא אם צוין אחרת במפורש
-  const course = { isOpen: true, ...newCourseData, id: nextCourseId++ };
+  const course = { ...newCourseData, id: nextCourseId++ };
   courses = [course, ...courses];
   return delay(clone(course));
 }
@@ -56,15 +63,6 @@ export async function deleteCourse(courseId) {
   // מוחקים גם את ההרשמות התלויות — כמו בשרת
   enrollments = enrollments.filter((item) => item.courseId !== courseId);
   return delay(null);
-}
-
-export async function setCourseOpen(courseId, isOpen) {
-  const existing = courses.find((course) => course.id === courseId);
-  if (!existing) throw new Error('הקורס לא נמצא');
-
-  const updated = { ...existing, isOpen };
-  courses = courses.map((course) => (course.id === courseId ? updated : course));
-  return delay(clone(updated));
 }
 
 // ---------- סטודנטים ----------

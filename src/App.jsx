@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
+import { Routes, Route } from 'react-router';
 import {
   fetchCourses,
   createCourse,
   updateCourse,
   deleteCourse,
-  setCourseOpen,
   fetchStudents,
   createStudent,
   updateStudent,
@@ -16,18 +16,18 @@ import {
   isLocalMode
 } from './services/dataSource';
 import { CATEGORIES, ALL_CATEGORIES } from './constants';
-import SummaryBar from './components/SummaryBar';
-import FilterBar from './components/FilterBar';
-import CourseCard from './components/CourseCard';
-import StudentCard from './components/StudentCard';
+import SiteLayout from './components/SiteLayout';
 import CourseModal from './components/CourseModal';
 import StudentModal from './components/StudentModal';
 import EnrollmentModal from './components/EnrollmentModal';
+import HomePage from './pages/HomePage';
+import CoursesPage from './pages/CoursesPage';
+import StudentsPage from './pages/StudentsPage';
+import AddWorkshopPage from './pages/AddWorkshopPage';
+import WorkshopDetailsPage from './pages/WorkshopDetailsPage';
+import NotFoundPage from './pages/NotFoundPage';
 
 const CLOSED_MODAL = { type: null, item: null, courseId: '' };
-
-/** קורס בלי isOpen (נתונים ישנים) נחשב פתוח */
-const isCourseOpen = (course) => course.isOpen !== false;
 
 export default function App() {
   const [students, setStudents] = useState([]);
@@ -35,12 +35,12 @@ export default function App() {
   const [enrollments, setEnrollments] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [studentSearchTerm, setStudentSearchTerm] = useState('');
 
   // סינון קורסים
   const [selectedCategory, setSelectedCategory] = useState(ALL_CATEGORIES);
-  const [onlyOpen, setOnlyOpen] = useState(false);
 
   // החלון הפתוח כרגע — מקום אחד לכל המודלים, במקום boolean לכל אחד
   const [modal, setModal] = useState(CLOSED_MODAL);
@@ -76,17 +76,19 @@ export default function App() {
     setStudentSearchTerm('');
   };
 
-  // עוזר: מריץ בקשה, ומעדכן state רק אם השרת הצליח
+  // עוזר: מריץ בקשה, ומעדכן state רק אם השרת הצליח.
+  // מחזיר את התוצאה (האובייקט השמור), או null בכישלון —
+  // כדי שגם מי שצריך את המזהה (לניווט לעמוד הפרטים) יוכל לקבל אותו.
   async function runRequest(request, onSuccess) {
     try {
       setError('');
       const result = await request();
       onSuccess(result);
       closeModal();
-      return true;
+      return result ?? true;
     } catch (requestError) {
       setError(requestError.message);
-      return false;
+      return null;
     }
   }
 
@@ -95,6 +97,8 @@ export default function App() {
   const replaceCourse = (courseId, updated) =>
     setCourses((previous) => previous.map((course) => (course.id === courseId ? updated : course)));
 
+  // חוזה החזרה שונה: course | null (ולא boolean), כדי ש-AddWorkshopPage
+  // יוכל לנווט ל-/workshops/<id> של הקורס שנוצר. ה-modal לא בודק את הערך.
   const handleSaveCourse = (courseData) => {
     const isEditing = modal.type === 'course-edit';
     return runRequest(
@@ -135,13 +139,6 @@ export default function App() {
       return false;
     }
 
-    // מניעת הרשמה לקורס שההרשמה אליו סגורה
-    const targetCourse = courses.find((course) => course.id === enrollmentData.courseId);
-    if (targetCourse && !isCourseOpen(targetCourse)) {
-      setError('ההרשמה לקורס זה סגורה.');
-      return false;
-    }
-
     return runRequest(
       () => (isEditing ? updateEnrollment(modal.item.id, enrollmentData) : createEnrollment(enrollmentData)),
       (saved) => {
@@ -152,27 +149,16 @@ export default function App() {
     );
   };
 
-  const handleToggleCourseOpen = (course) => {
-    const nextOpen = !isCourseOpen(course);
-    const message = nextOpen
-      ? `לפתוח את ההרשמה לקורס "${course.name}"?`
-      : `לסגור את ההרשמה לקורס "${course.name}"? סטודנטים חדשים לא יוכלו להירשם.`;
-    if (!confirmAction(message)) return;
-
-    runRequest(
-      () => setCourseOpen(course.id, nextOpen),
-      (saved) => replaceCourse(course.id, saved)
-    );
-  };
-
   const handleDeleteCourse = (courseId) => {
     if (!confirmAction('למחוק את הקורס? כל ההרשמות אליו יימחקו גם כן.')) return;
-    runRequest(
+    return runRequest(
       () => deleteCourse(courseId),
       () => {
         setCourses((previous) => previous.filter((course) => course.id !== courseId));
         // רשימת ההרשמות המקומית צריכה להתעדכן בהתאם
         setEnrollments((previous) => previous.filter((item) => item.courseId !== courseId));
+        setError('');
+        setNotice('הקורס נמחק בהצלחה');
       }
     );
   };
@@ -199,16 +185,15 @@ export default function App() {
   const term = searchTerm.trim().toLowerCase();
   const studentTerm = studentSearchTerm.trim().toLowerCase();
 
-  // חיפוש לפי שם קורס או תיאור, וסינון לפי קטגוריה וזמינות
+  // חיפוש לפי שם קורס או תיאור, וסינון לפי קטגוריה
   const filteredCourses = courses.filter((course) => {
     const matchesSearch = !term
       || course.name.toLowerCase().includes(term)
       || course.description.toLowerCase().includes(term);
     const matchesCategory =
       selectedCategory === ALL_CATEGORIES || (course.category ?? CATEGORIES[0]) === selectedCategory;
-    const matchesAvailability = !onlyOpen || isCourseOpen(course);
 
-    return matchesSearch && matchesCategory && matchesAvailability;
+    return matchesSearch && matchesCategory;
   });
 
   const filteredStudents = students.filter((student) =>
@@ -223,112 +208,101 @@ export default function App() {
       .filter((item) => item.student);
 
   return (
-    <div className="app-container">
-      <header className="app-header">
-        <h1>ניהול קורסים, סטודנטים והרשמות</h1>
-        <p className="mode-badge">
-          מצב נתונים: {isLocalMode ? 'מקומי (זיכרון הדפדפן)' : 'שרת API'}
-        </p>
-      </header>
+    // SiteLayout יושב *מעל* ה-Routes: ניווט מחליף רק את הילדים,
+    // App עצמו לא מתרנדר מחדש, וה-useEffect([]) שרץ פעם אחת לא נורה שוב.
+    <SiteLayout isLocalMode={isLocalMode} error={error} notice={notice}>
+      <Routes>
+        <Route
+          path="/"
+          element={<HomePage courses={courses} students={students} enrollments={enrollments} />}
+        />
 
-      {error && <div className="error-banner">{error}</div>}
-
-      {isLoading ? <div className="loading-state">טוען נתונים...</div> : (
-        <>
-          <div className="action-buttons">
-            <button type="button" className="btn btn-primary"
-              onClick={() => setModal({ type: 'course-create', item: null, courseId: '' })}>
-              הוספת קורס
-            </button>
-            <button type="button" className="btn btn-primary"
-              onClick={() => setModal({ type: 'student-create', item: null, courseId: '' })}>
-              הוספת סטודנט
-            </button>
-            <button type="button" className="btn btn-primary"
-              onClick={() => setModal({ type: 'enrollment-create', item: null, courseId: '' })}>
-              הרשמת סטודנט לקורס
-            </button>
-          </div>
-
-          <SummaryBar courses={courses} students={students} enrollments={enrollments} />
-
-          {(modal.type === 'course-create' || modal.type === 'course-edit') && (
-            <CourseModal
-              initialCourse={modal.type === 'course-edit' ? modal.item : null}
-              onSave={handleSaveCourse}
-              onClose={closeModal}
-            />
-          )}
-
-          {(modal.type === 'student-create' || modal.type === 'student-edit') && (
-            <StudentModal
-              initialStudent={modal.type === 'student-edit' ? modal.item : null}
-              onSave={handleSaveStudent}
-              onClose={closeModal}
-            />
-          )}
-
-          {(modal.type === 'enrollment-create' || modal.type === 'enrollment-edit') && (
-            <EnrollmentModal
-              initialEnrollment={modal.type === 'enrollment-edit' ? modal.item : null}
-              initialCourseId={modal.courseId}
-              students={students}
+        <Route
+          path="/workshops"
+          element={(
+            <CoursesPage
               courses={courses}
-              onSave={handleSaveEnrollment}
-              onClose={closeModal}
+              students={students}
+              enrollments={enrollments}
+              filteredCourses={filteredCourses}
+              isLoading={isLoading}
+              searchTerm={searchTerm}
+              onSearchChange={setSearchTerm}
+              selectedCategory={selectedCategory}
+              onCategoryChange={setSelectedCategory}
+              openEnrollmentModal={(courseId = '') => setModal({ type: 'enrollment-create', item: null, courseId })}
             />
           )}
+        />
 
-          <h2>קורסים וסטודנטים רשומים</h2>
-          <FilterBar
-            searchTerm={searchTerm}
-            onSearchChange={setSearchTerm}
-            placeholder="חיפוש לפי שם קורס או תיאור..."
-            categories={[ALL_CATEGORIES, ...CATEGORIES]}
-            selectedCategory={selectedCategory}
-            onCategoryChange={setSelectedCategory}
-            onlyOpen={onlyOpen}
-            onOnlyOpenChange={setOnlyOpen}
-          />
-          <main className="workshops-grid">
-            {filteredCourses.length === 0 ? (
-              <div className="empty-state">לא נמצאו קורסים להצגה.</div>
-            ) : (
-              filteredCourses.map((course) => (
-                <CourseCard
-                  key={course.id}
-                  course={course}
-                  registered={registeredByCourse(course.id)}
-                  onEdit={(selected) => setModal({ type: 'course-edit', item: selected, courseId: '' })}
-                  onAddStudent={(selected) => setModal({ type: 'enrollment-create', item: null, courseId: selected.id })}
-                  onDelete={handleDeleteCourse}
-                  onToggleOpen={handleToggleCourseOpen}
-                  onEditEnrollment={(enrollment) => setModal({ type: 'enrollment-edit', item: enrollment, courseId: '' })}
-                  onRemoveEnrollment={handleDeleteEnrollment}
-                />
-              ))
-            )}
-          </main>
+        {/* נתיב משנה: סטודנטים. חייב להיות לפני /workshops/:id — אחרת "students" ייתפס כמזהה */}
+        <Route
+          path="/workshops/students"
+          element={(
+            <StudentsPage
+              courses={courses}
+              students={students}
+              enrollments={enrollments}
+              filteredStudents={filteredStudents}
+              studentSearchTerm={studentSearchTerm}
+              onStudentSearchChange={setStudentSearchTerm}
+              openStudentModal={() => setModal({ type: 'student-create', item: null, courseId: '' })}
+              onEditStudent={(selected) => setModal({ type: 'student-edit', item: selected, courseId: '' })}
+              onDeleteStudent={handleDeleteStudent}
+            />
+          )}
+        />
 
-          <h2>כל הסטודנטים</h2>
-          <FilterBar
-            searchTerm={studentSearchTerm}
-            onSearchChange={setStudentSearchTerm}
-            placeholder="חיפוש סטודנט לפי שם..."
-          />
-          <main className="workshops-grid">
-            {filteredStudents.map((student) => (
-              <StudentCard
-                key={student.id}
-                student={student}
-                coursesCount={enrollments.filter((item) => item.studentId === student.id).length}
-                onEdit={(selected) => setModal({ type: 'student-edit', item: selected, courseId: '' })}
-                onDelete={handleDeleteStudent}
-              />
-            ))}
-          </main>
-        </>
+        <Route
+          path="/workshops/new"
+          element={<AddWorkshopPage onSave={handleSaveCourse} />}
+        />
+
+        <Route
+          path="/workshops/:id"
+          element={(
+            <WorkshopDetailsPage
+              students={students}
+              enrollments={enrollments}
+              isLoading={isLoading}
+              onEditCourse={(selected) => setModal({ type: 'course-edit', item: selected, courseId: '' })}
+              onDeleteCourse={handleDeleteCourse}
+              onEditEnrollment={(enrollment) => setModal({ type: 'enrollment-edit', item: enrollment, courseId: '' })}
+              onRemoveEnrollment={handleDeleteEnrollment}
+            />
+          )}
+        />
+
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+
+      {/* המודלים נשארים מחוץ ל-Routes — הם נפתחים גם ממסך הסדנאות עצמו */}
+      {(modal.type === 'course-create' || modal.type === 'course-edit') && (
+        <CourseModal
+          initialCourse={modal.type === 'course-edit' ? modal.item : null}
+          onSave={handleSaveCourse}
+          onClose={closeModal}
+        />
       )}
-    </div>
+
+      {(modal.type === 'student-create' || modal.type === 'student-edit') && (
+        <StudentModal
+          initialStudent={modal.type === 'student-edit' ? modal.item : null}
+          onSave={handleSaveStudent}
+          onClose={closeModal}
+        />
+      )}
+
+      {(modal.type === 'enrollment-create' || modal.type === 'enrollment-edit') && (
+        <EnrollmentModal
+          initialEnrollment={modal.type === 'enrollment-edit' ? modal.item : null}
+          initialCourseId={modal.courseId}
+          students={students}
+          courses={courses}
+          onSave={handleSaveEnrollment}
+          onClose={closeModal}
+        />
+      )}
+    </SiteLayout>
   );
 }

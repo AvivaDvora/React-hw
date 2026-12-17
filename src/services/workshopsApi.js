@@ -17,7 +17,11 @@ function getHeaders(includeJson = false) {
 async function handleResponse(response, successMessage) {
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(payload.error || successMessage);
+    const error = new Error(payload.error || successMessage);
+    // שומרים את קוד ה-HTTP — כדי שדף הפרטים יידע להבדיל
+    // בין "קורס לא נמצא" (404) לבין שגיאת שרת/רשת
+    error.status = response.status;
+    throw error;
   }
   return payload.data;
 }
@@ -26,6 +30,15 @@ async function handleResponse(response, successMessage) {
 export async function fetchCourses() {
   const response = await fetch(COURSES_URL, { headers: getHeaders() });
   return handleResponse(response, 'שגיאה בטעינת הקורסים');
+}
+
+// 1ב. שליפת קורס אחד לפי מזהה (GET /courses/:id)
+// שולפים מהשרת ולא מהרשימה — כדי שדף הפרטים יעבוד גם ברענון ופתיחה ישירה.
+// ה-id מגיע מכתובת כ-useParams (מחרוזת), ולכן נשלח כמו שהוא.
+// השרת מחזיר 404 אם הקורס לא קיים — handleResponse יזרוק שגיאה נלווית.
+export async function fetchCourse(courseId) {
+  const response = await fetch(`${COURSES_URL}/${encodeURIComponent(courseId)}`, { headers: getHeaders() });
+  return handleResponse(response, 'שגיאה בטעינת הקורס');
 }
 
 // 2. יצירת קורס חדש (POST)
@@ -55,16 +68,6 @@ export async function deleteCourse(courseId) {
     headers: getHeaders()
   });
   return handleResponse(response, 'שגיאה במחיקת הקורס');
-}
-
-// 4b. פתיחה / סגירה של הרשמה לקורס
-export async function setCourseOpen(courseId, isOpen) {
-  const response = await fetch(`${COURSES_URL}/${courseId}`, {
-    method: 'PUT',
-    headers: getHeaders(true),
-    body: JSON.stringify({ isOpen })
-  });
-  return handleResponse(response, 'שגיאה בעדכון מצב ההרשמה');
 }
 
 // 5. שליפת כל הסטודנטים (GET)

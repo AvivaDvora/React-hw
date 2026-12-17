@@ -10,8 +10,6 @@ export default function FilterBar({
   categories = [],
   selectedCategory = 'הכל',
   onCategoryChange,
-  onlyOpen = false,
-  onOnlyOpenChange,
   placeholder = 'חיפוש...'
 }) {
   const hasFilters = categories.length > 0 && onCategoryChange;
@@ -27,29 +25,16 @@ export default function FilterBar({
       />
 
       {hasFilters && (
-        <>
-          <select
-            className="input-field"
-            value={selectedCategory}
-            onChange={(event) => onCategoryChange(event.target.value)}
-            aria-label="סינון לפי קטגוריה"
-          >
-            {categories.map((category) => (
-              <option key={category} value={category}>{category}</option>
-            ))}
-          </select>
-
-          {onOnlyOpenChange && (
-            <label className="checkbox-label">
-              <input
-                type="checkbox"
-                checked={onlyOpen}
-                onChange={(event) => onOnlyOpenChange(event.target.checked)}
-              />
-              הצג רק קורסים שפתוחים להרשמה
-            </label>
-          )}
-        </>
+        <select
+          className="input-field"
+          value={selectedCategory}
+          onChange={(event) => onCategoryChange(event.target.value)}
+          aria-label="סינון לפי קטגוריה"
+        >
+          {categories.map((category) => (
+            <option key={category} value={category}>{category}</option>
+          ))}
+        </select>
       )}
     </section>
   );

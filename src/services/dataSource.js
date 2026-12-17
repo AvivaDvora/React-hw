@@ -11,10 +11,10 @@ import * as localStore from './localStore';
 import * as api from './workshopsApi';
 import { SEED_COURSES, SEED_STUDENTS, SEED_ENROLLMENTS } from '../data/seedData';
 
-export const DATA_MODE =
-  import.meta.env.VITE_DATA_MODE === 'local' ? 'local' : 'api';
+// 'local' רק אם הוגדר במפורש ב-.env — אחרת פונים לשרת ה-API
+export const isLocalMode = import.meta.env.VITE_DATA_MODE === 'local';
 
-export const isLocalMode = DATA_MODE === 'local';
+export const DATA_MODE = isLocalMode ? 'local' : 'api';
 
 // במצב מקומי ממלאים את הנתונים פעם אחת בעליית המודול
 if (isLocalMode) {
@@ -32,10 +32,13 @@ export const API_BASE_URL = api.API_BASE_URL;
 
 // קורסים
 export const fetchCourses = source.fetchCourses;
+// עטיפה (ולא const) כדי שהדפים ייבאו רק מכאן, ולא ישירות מ-api/localStore
+export async function fetchCourse(courseId) {
+  return source.fetchCourse(courseId);
+}
 export const createCourse = source.createCourse;
 export const updateCourse = source.updateCourse;
 export const deleteCourse = source.deleteCourse;
-export const setCourseOpen = source.setCourseOpen;
 
 // סטודנטים
 export const fetchStudents = source.fetchStudents;
